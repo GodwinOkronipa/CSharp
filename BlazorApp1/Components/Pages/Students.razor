@@ -1,0 +1,165 @@
+@page "/students"
+@using BlazorApp1.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> DbFactory
+@attribute [StreamRendering]
+@rendermode InteractiveServer
+
+<PageTitle>Students Management</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="mb-1">Student Management</h1>
+        <p class="text-muted">Register and manage student records.</p>
+    </div>
+    <button class="btn btn-primary" @onclick="ToggleAddForm">
+        @(showForm ? "Hide Form" : "+ Add New Student")
+    </button>
+</div>
+
+@if (showForm)
+{
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">Register New Student</h5>
+        </div>
+        <div class="card-body">
+            <EditForm Model="newStudent" OnValidSubmit="SaveStudentAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger mb-3" />
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">First Name</label>
+                        <InputText @bind-Value="newStudent.FirstName" class="form-control" placeholder="e.g. John" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Last Name</label>
+                        <InputText @bind-Value="newStudent.LastName" class="form-control" placeholder="e.g. Doe" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Email Address</label>
+                        <InputText @bind-Value="newStudent.Email" class="form-control" placeholder="john.doe@student.edu" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Grade Level</label>
+                        <InputSelect @bind-Value="newStudent.GradeLevel" class="form-select">
+                            <option value="Grade 9">Grade 9</option>
+                            <option value="Grade 10">Grade 10</option>
+                            <option value="Grade 11">Grade 11</option>
+                            <option value="Grade 12">Grade 12</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Enrollment Date</label>
+                        <InputDate @bind-Value="newStudent.EnrollmentDate" class="form-control" />
+                    </div>
+                </div>
+
+                <div class="mt-4 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="ToggleAddForm">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Student to MySQL</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0 fw-bold">Enrolled Students</h5>
+        <div class="w-25">
+            <input type="text" class="form-control form-control-sm" placeholder="Search by name..." @bind="searchTerm" @bind:event="oninput" />
+        </div>
+    </div>
+    <div class="card-body p-0">
+        @if (students == null)
+        {
+            <p class="p-4 text-center"><em>Loading students...</em></p>
+        }
+        else if (!FilteredStudents.Any())
+        {
+            <p class="p-4 text-center text-muted">No student records found.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Full Name</th>
+                            <th>Email</th>
+                            <th>Grade Level</th>
+                            <th>Enrollment Date</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var student in FilteredStudents)
+                        {
+                            <tr>
+                                <td>@student.Id</td>
+                                <td class="fw-semibold">@student.FullName</td>
+                                <td>@student.Email</td>
+                                <td><span class="badge bg-info text-dark">@student.GradeLevel</span></td>
+                                <td>@student.EnrollmentDate.ToShortDateString()</td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteStudentAsync(student.Id)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Student>? students;
+    private Student newStudent = new() { EnrollmentDate = DateTime.Today };
+    private bool showForm = false;
+    private string searchTerm = string.Empty;
+
+    private IEnumerable<Student> FilteredStudents =>
+        string.IsNullOrWhiteSpace(searchTerm)
+            ? students ?? new List<Student>()
+            : (students ?? new List<Student>()).Where(s => s.FullName.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) || s.Email.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStudentsAsync();
+    }
+
+    private async Task LoadStudentsAsync()
+    {
+        using var dbContext = await DbFactory.CreateDbContextAsync();
+        students = await dbContext.Students.OrderByDescending(s => s.Id).ToListAsync();
+    }
+
+    private void ToggleAddForm() => showForm = !showForm;
+
+    private async Task SaveStudentAsync()
+    {
+        using var dbContext = await DbFactory.CreateDbContextAsync();
+        await dbContext.Students.AddAsync(newStudent);
+        await dbContext.SaveChangesAsync();
+
+        newStudent = new Student { EnrollmentDate = DateTime.Today };
+        showForm = false;
+        await LoadStudentsAsync();
+    }
+
+    private async Task DeleteStudentAsync(int studentId)
+    {
+        using var dbContext = await DbFactory.CreateDbContextAsync();
+        var student = await dbContext.Students.FindAsync(studentId);
+        if (student != null)
+        {
+            dbContext.Students.Remove(student);
+            await dbContext.SaveChangesAsync();
+            await LoadStudentsAsync();
+        }
+    }
+}

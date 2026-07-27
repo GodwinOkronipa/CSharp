@@ -1,0 +1,160 @@
+@page "/courses"
+@using BlazorApp1.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> DbFactory
+@attribute [StreamRendering]
+@rendermode InteractiveServer
+
+<PageTitle>Course Offerings</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="mb-1">Courses & Subjects</h1>
+        <p class="text-muted">Manage active course offerings and instructor assignments.</p>
+    </div>
+    <button class="btn btn-dark" @onclick="ToggleForm">
+        @(showForm ? "Hide Form" : "+ Create New Course")
+    </button>
+</div>
+
+@if (showForm)
+{
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-dark text-white">
+            <h5 class="mb-0">Create Course</h5>
+        </div>
+        <div class="card-body">
+            <EditForm Model="newCourse" OnValidSubmit="SaveCourseAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger mb-3" />
+
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label fw-bold">Course Name</label>
+                        <InputText @bind-Value="newCourse.CourseName" class="form-control" placeholder="e.g. AP Chemistry" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold">Course Code</label>
+                        <InputText @bind-Value="newCourse.CourseCode" class="form-control" placeholder="e.g. CHEM101" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Assigned Teacher</label>
+                        <InputSelect @bind-Value="newCourse.TeacherId" class="form-select">
+                            <option value="">-- Unassigned --</option>
+                            @if (availableTeachers != null)
+                            {
+                                @foreach (var teacher in availableTeachers)
+                                {
+                                    <option value="@teacher.Id">@teacher.FullName (@teacher.Subject)</option>
+                                }
+                            }
+                        </InputSelect>
+                    </div>
+                </div>
+
+                <div class="mt-4 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="ToggleForm">Cancel</button>
+                    <button type="submit" class="btn btn-dark">Save Course to MySQL</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-bold">Course Catalog</h5>
+    </div>
+    <div class="card-body p-0">
+        @if (courses == null)
+        {
+            <p class="p-4 text-center"><em>Loading courses...</em></p>
+        }
+        else if (!courses.Any())
+        {
+            <p class="p-4 text-center text-muted">No courses found.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Code</th>
+                            <th>Course Name</th>
+                            <th>Instructor</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var course in courses)
+                        {
+                            <tr>
+                                <td><span class="badge bg-secondary">@course.CourseCode</span></td>
+                                <td class="fw-semibold">@course.CourseName</td>
+                                <td>
+                                    @if (course.Teacher != null)
+                                    {
+                                        <span class="text-success fw-medium">@course.Teacher.FullName</span>
+                                        <small class="text-muted d-block">@course.Teacher.Subject</small>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted fst-italic">Unassigned</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteCourseAsync(course.Id)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Course>? courses;
+    private List<Teacher>? availableTeachers;
+    private Course newCourse = new();
+    private bool showForm = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        using var dbContext = await DbFactory.CreateDbContextAsync();
+        courses = await dbContext.Courses.Include(c => c.Teacher).OrderBy(c => c.CourseCode).ToListAsync();
+        availableTeachers = await dbContext.Teachers.OrderBy(t => t.LastName).ToListAsync();
+    }
+
+    private void ToggleForm() => showForm = !showForm;
+
+    private async Task SaveCourseAsync()
+    {
+        using var dbContext = await DbFactory.CreateDbContextAsync();
+        await dbContext.Courses.AddAsync(newCourse);
+        await dbContext.SaveChangesAsync();
+
+        newCourse = new Course();
+        showForm = false;
+        await LoadDataAsync();
+    }
+
+    private async Task DeleteCourseAsync(int courseId)
+    {
+        using var dbContext = await DbFactory.CreateDbContextAsync();
+        var course = await dbContext.Courses.FindAsync(courseId);
+        if (course != null)
+        {
+            dbContext.Courses.Remove(course);
+            await dbContext.SaveChangesAsync();
+            await LoadDataAsync();
+        }
+    }
+}

@@ -1,0 +1,145 @@
+@page "/teachers"
+@using BlazorApp1.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> DbFactory
+@attribute [StreamRendering]
+@rendermode InteractiveServer
+
+<PageTitle>Faculty & Teachers</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="mb-1">Faculty & Teachers</h1>
+        <p class="text-muted">Manage academic staff and subject specialties.</p>
+    </div>
+    <button class="btn btn-success" @onclick="ToggleForm">
+        @(showForm ? "Hide Form" : "+ Add New Teacher")
+    </button>
+</div>
+
+@if (showForm)
+{
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-success text-white">
+            <h5 class="mb-0">Add Faculty Member</h5>
+        </div>
+        <div class="card-body">
+            <EditForm Model="newTeacher" OnValidSubmit="SaveTeacherAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger mb-3" />
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">First Name</label>
+                        <InputText @bind-Value="newTeacher.FirstName" class="form-control" placeholder="e.g. Sarah" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Last Name</label>
+                        <InputText @bind-Value="newTeacher.LastName" class="form-control" placeholder="e.g. Johnson" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Email Address</label>
+                        <InputText @bind-Value="newTeacher.Email" class="form-control" placeholder="s.johnson@school.edu" />
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label fw-bold">Primary Subject</label>
+                        <InputText @bind-Value="newTeacher.Subject" class="form-control" placeholder="e.g. Mathematics" />
+                    </div>
+                </div>
+
+                <div class="mt-4 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="ToggleForm">Cancel</button>
+                    <button type="submit" class="btn btn-success">Save Teacher to MySQL</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-bold">Faculty Roster</h5>
+    </div>
+    <div class="card-body p-0">
+        @if (teachers == null)
+        {
+            <p class="p-4 text-center"><em>Loading faculty list...</em></p>
+        }
+        else if (!teachers.Any())
+        {
+            <p class="p-4 text-center text-muted">No faculty members found.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Subject</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var teacher in teachers)
+                        {
+                            <tr>
+                                <td>@teacher.Id</td>
+                                <td class="fw-semibold">@teacher.FullName</td>
+                                <td>@teacher.Email</td>
+                                <td><span class="badge bg-primary">@teacher.Subject</span></td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteTeacherAsync(teacher.Id)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Teacher>? teachers;
+    private Teacher newTeacher = new();
+    private bool showForm = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTeachersAsync();
+    }
+
+    private async Task LoadTeachersAsync()
+    {
+        using var dbContext = await DbFactory.CreateDbContextAsync();
+        teachers = await dbContext.Teachers.OrderBy(t => t.LastName).ToListAsync();
+    }
+
+    private void ToggleForm() => showForm = !showForm;
+
+    private async Task SaveTeacherAsync()
+    {
+        using var dbContext = await DbFactory.CreateDbContextAsync();
+        await dbContext.Teachers.AddAsync(newTeacher);
+        await dbContext.SaveChangesAsync();
+
+        newTeacher = new Teacher();
+        showForm = false;
+        await LoadTeachersAsync();
+    }
+
+    private async Task DeleteTeacherAsync(int teacherId)
+    {
+        using var dbContext = await DbFactory.CreateDbContextAsync();
+        var teacher = await dbContext.Teachers.FindAsync(teacherId);
+        if (teacher != null)
+        {
+            dbContext.Teachers.Remove(teacher);
+            await dbContext.SaveChangesAsync();
+            await LoadTeachersAsync();
+        }
+    }
+}
